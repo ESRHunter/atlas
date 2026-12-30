@@ -3,9 +3,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 usage() {
-    echo 'Установка Atlas: ./install.sh [--skip-deps | --dry-run [arch|gentoo|debian|ubuntu|fedora]]'
+    echo 'Установка Atlas: ./install.sh [--with-greeter] [--skip-deps | --dry-run [arch|gentoo|debian|ubuntu|fedora]]'
 }
 fail() { echo "$*" >&2; exit 1; }
+greeter=no
+if [[ ${1:-} == --with-greeter ]]; then
+    greeter=yes
+    shift
+fi
 mode=${1:-install}
 case "$mode" in
     --help|-h) usage; exit ;;
@@ -85,6 +90,25 @@ if [[ $mode != --skip-deps ]]; then
             ;;
         *) fail "Нет профиля для $distro. Установите зависимости вручную и используйте --skip-deps." ;;
     esac
+    if [[ $greeter == yes ]]; then
+        if [[ $distro == gentoo ]]; then
+            packages+=(gui-libs/greetd gui-wm/sway)
+            # Sway and the installed wlroots must agree on Xwayland support.
+            if [[ $mode == --dry-run ]]; then
+                echo 'При необходимости будет предложен USE-флаг X для Sway.'
+            elif portageq has_version / 'gui-libs/wlroots[X]' &&
+                ! portageq has_version / gui-wm/sway &&
+                [[ -d /etc/portage/package.use && ! -e /etc/portage/package.use/atlas-sway ]]; then
+                echo 'wlroots собран с X. Для совместимости Sway предлагается gui-wm/sway X.'
+                read -r -p 'Добавить флаг в /etc/portage/package.use/atlas-sway? [y/N] ' answer
+                if [[ $answer == [Yy] ]]; then
+                    printf '%s\n' 'gui-wm/sway X' | sudo tee -a /etc/portage/package.use/atlas-sway
+                fi
+            fi
+        else
+            packages+=(greetd sway)
+        fi
+    fi
     if ! rust_ready && ! command -v rustup >/dev/null; then
         if [[ ${compiler[0]} == rustup ]] && { command -v cargo >/dev/null || command -v rustc >/dev/null; }; then
             fail 'Обновите системный Rust до 1.89+ или настройте rustup. См. README.md.'
@@ -114,6 +138,9 @@ fi
 run "${cargo_cmd[@]}" build --release --locked
 run target/release/atlas --session --check
 run sudo ./install-session.sh
+if [[ $greeter == yes ]]; then
+    run sudo ./greeter/install.sh
+fi
 if [[ $mode != --dry-run ]]; then
     echo 'Выберите Atlas при входе или запустите start-atlas из TTY. Проверка звука: wpctl status'
 fi

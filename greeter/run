@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stop the login compositor when the greeter exits, including startup errors.
+ulimit -c 0
+export GDK_BACKEND=wayland
+/usr/bin/python3 -EsB /usr/local/lib/atlas/greeter/preview.py --greet
+exec /usr/bin/swaymsg exit
