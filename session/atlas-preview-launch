@@ -1,0 +1,20 @@
+#!/bin/sh
+# Use separate browser data when the host already has its own browser open.
+set -eu
+program=$1
+shift
+base="${XDG_DATA_HOME:-$HOME/.local/share}/atlas/preview"
+case "${program##*/}" in
+    firefox|firefox-bin|firefox-esr)
+        case " $* " in
+            *" -P "*|*" -profile "*|*" --profile "*) ;;
+            *) mkdir -p "$base/firefox"
+               set -- --new-instance --profile "$base/firefox" "$@" ;;
+        esac ;;
+    chromium|chromium-browser|google-chrome|google-chrome-stable|brave-browser)
+        case " $* " in
+            *" --user-data-dir"*) ;;
+            *) set -- "--user-data-dir=$base/${program##*/}" "$@" ;;
+        esac ;;
+esac
+exec "$program" "$@"

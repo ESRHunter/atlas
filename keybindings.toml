@@ -1,0 +1,74 @@
+# Горячие клавиши Atlas
+# Mod задаётся параметром modifier в atlas.toml. По умолчанию это Alt.
+# Меняйте сочетание слева от знака равенства. Буквы пишите строчными.
+# Чтобы отключить сочетание, поставьте # в начале строки.
+# Изменения применяются после сохранения. Alt+Shift+R перечитывает настройки вручную.
+
+[bindings]
+# Программы и настройки. После run укажите имя команды из [commands] в autostart.toml.
+"Mod+Return" = "run terminal"   # Открыть терминал клавишей Enter
+"Mod+e" = "run config"          # Открыть общие настройки
+"Mod+s" = "run shell_config"    # Выбор оболочки
+"Mod+w" = "run wallpaper"      # Выбор обоев
+"Mod+k" = "run keys"            # Открыть этот файл
+"Mod+Shift+r" = "reload"        # Перечитать настройки
+"Mod+Shift+Escape" = "quit"     # Завершить сеанс Atlas
+
+# Окна
+"Mod+q" = "close"               # Закрыть активное окно
+"Mod+h" = "minimize"
+"Mod+Up" = "maximize"
+"Mod+Down" = "restore"
+"Mod+F11" = "fullscreen"
+"Mod+l" = "run lock"
+"Mod+Tab" = "next"              # Перейти к следующему окну
+"Mod+n" = "next"                # Запасное сочетание для переключения окон
+
+# В tile переключайте окна колесом над панелью или фоном, над окном — Alt + колесо.
+"Mod+Left" = "column left"
+"Mod+Right" = "column right"
+
+# Переместить активное окно
+"Mod+Shift+Left" = "move left"
+"Mod+Shift+Right" = "move right"
+"Mod+Shift+Up" = "move up"
+"Mod+Shift+Down" = "move down"
+
+# В режиме floating удерживайте Win и двигайте мышь или палец по тачпаду.
+# Win + прокрутка по двум осям, Win + Shift + колесо по горизонтали.
+
+# Масштаб
+"Mod+equal" = "zoom_in"         # Приблизить клавишей =
+"Mod+minus" = "zoom_out"        # Отдалить клавишей минус
+"Mod+Home" = "reset_zoom"       # Вернуться к 100%
+"Mod+z" = "overview"            # Показать все окна
+
+# Рабочие столы. Диапазон 1..9 задаёт девять сочетаний одной строкой.
+"Mod+1..9" = "visit"            # Перейти на рабочий стол
+"Mod+Shift+1..9" = "toggle"     # Перенести окно на стол
+"Mod+0" = "previous_desktop" # Предыдущий стол
+"Mod+BackSpace" = "back" # Вернуть масштаб обзора
+
+# Дополнительное сочетание для первого стола
+# "Mod+F1" = "visit 1"
+
+# Приложения и системные утилиты
+"Mod+space" = "run apps"          # Поиск программ
+"Mod+f" = "run files"             # Просмотр и открытие файлов
+"Mod+b" = "run browser"           # Firefox
+"Mod+m" = "run monitor"           # Загрузка процессора и памяти
+"Mod+Shift+n" = "run network"     # Настройки сети
+"Mod+p" = "screenshot"            # PNG в ~/Pictures/Atlas
+"Print" = "screenshot"
+"XF86AudioRaiseVolume" = "run volume_up"
+"XF86AudioLowerVolume" = "run volume_down"
+"XF86AudioMute" = "run mute"
+"XF86AudioMicMute" = "run mic_mute"
+
+# Мониторы слева направо
+"Mod+Shift+Page_Down" = "send_next"
+"Mod+Shift+Page_Up" = "send_previous"
+"XF86MonBrightnessUp" = "run brightness_up"
+"XF86MonBrightnessDown" = "run brightness_down"
+
+"Mod+Shift+space" = "language"   # Следующая раскладка

@@ -1,0 +1,5 @@
+* { font-family: sans-serif; font-size: 13px; min-height: 0; }
+window#waybar { background: #191919; color: #f0f0f0; }
+#custom-apps, #taskbar button.active { color: #d8d8d8; }
+#taskbar button { padding: 0 12px; color: #a6a6a6; border: 0; }
+#taskbar button.active { box-shadow: inset 0 -2px #d8d8d8; }

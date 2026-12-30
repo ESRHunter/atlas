@@ -1,0 +1,19 @@
+# Цвета рабочего стола и рамка активного окна
+background = "#292929"
+accent = "#D8D8D8"
+border = 1
+# Отступ между окнами и от краёв рабочего стола, радиус углов в режиме tile.
+tile_gap = 10
+tile_radius = 12
+# "builtin" — серые волны, "" — сплошной фон. Можно указать путь к картинке.
+wallpaper = "builtin"
+wallpaper_mode = "cover" # cover, fit, stretch
+
+[panel]
+position = "top" # top, bottom, left, right, off
+height = 28
+background = "#191919"
+text = "#F0F0F0"
+muted = "#A6A6A6"
+font = "Sans 10"
+clock = "%H:%M"

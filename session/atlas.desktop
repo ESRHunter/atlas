@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Atlas
+Comment=Atlas Wayland compositor
+Comment[ru]=Рабочий стол Atlas на Wayland
+Exec=/usr/local/bin/start-atlas
+TryExec=/usr/local/bin/start-atlas
+Type=Application

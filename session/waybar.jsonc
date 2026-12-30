@@ -1,0 +1,16 @@
+{
+  "layer": "top",
+  "height": 28,
+  "modules-left": ["custom/apps", "custom/desktops"],
+  "modules-center": ["wlr/taskbar"],
+  "modules-right": ["clock"],
+  "custom/apps": {"format": "  ▦  ", "on-click": "atlas ctl apps"},
+  "custom/desktops": {
+    "exec": "atlas ctl places | python3 -c 'import json,sys; print(\"   \".join((\"[{}]\" if p[\"active\"] else \"{}\").format(p[\"number\"]) for p in json.load(sys.stdin)))'",
+    "interval": 1,
+    "on-scroll-up": "atlas ctl previous",
+    "on-scroll-down": "atlas ctl next"
+  },
+  "wlr/taskbar": {"all-outputs": true, "format": "{icon} {app_id}", "icon-size": 16, "on-click": "activate", "on-click-middle": "close", "on-click-right": "minimize"},
+  "clock": {"format": "  {:%H:%M}  "}
+}

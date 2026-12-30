@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Atlas Terminal
+Name[ru]=Терминал Atlas
+Icon=utilities-terminal
+Exec=atlas ctl terminal
+Terminal=false
+Categories=System;TerminalEmulator;

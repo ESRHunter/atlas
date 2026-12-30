@@ -1,0 +1,27 @@
+# Выполняется один раз при старте Atlas.
+autostart = []
+
+# Имя команды = [программа, аргумент, ...]. Можно добавлять свои команды.
+[commands]
+terminal = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no"]
+config = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no", "-e", "nano", "{config}"]
+keys = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no", "-e", "nano", "{bindings}"]
+apps = ["fuzzel", "--layer=overlay", "-T", "foot --font=monospace:size={terminal_font_size} -o csd.preferred=none -o resize-by-cells=no -e",
+    "--background-color=202020ff", "--text-color=dededeff", "--input-color=f5f5f5ff",
+    "--selection-color=454545ff", "--selection-text-color=ffffffff",
+    "--selection-match-color=ffffffff", "--match-color=ffffffff",
+    "--border-color=999999ff", "--prompt-color=bcbcbcff"]
+lock = ["swaylock", "-c", "292929"]
+files = ["python3", "{tools}", "files"]
+monitor = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no", "-e", "btop"]
+network = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no", "-e", "nmtui"]
+browser = ["firefox-bin", "--new-window"]
+volume_up = ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"]
+volume_down = ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]
+mute = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]
+mic_mute = ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]
+brightness_up = ["python3", "{tools}", "brighter"]
+brightness_down = ["python3", "{tools}", "dimmer"]
+notifications = ["/usr/libexec/notification-daemon"]
+shell_config = ["foot", "-o", "csd.preferred=none", "-o", "resize-by-cells=no", "-e", "nano", "{shell}"]
+wallpaper = ["python3", "{tools}", "wallpaper"]

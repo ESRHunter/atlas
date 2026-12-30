@@ -1,0 +1,28 @@
+include = ["appearance.toml", "monitors.toml", "autostart.toml", "shell.toml"]
+xwayland = true
+# Настройки применяются после сохранения. Автозапуск выполняется один раз.
+desktop_mode = "tile" # floating, tile (для всех столов)
+focus_follows_mouse = true # Выбирать окно при наведении
+snap_distance = 14 # В пикселях. 0 отключает прилипание.
+camera_speed = 1.0 # Win + мышь, тачпад или колесо. 0.5 медленнее вдвое, 2.0 быстрее вдвое.
+terminal_font_size = 14 # Размер шрифта Foot в пунктах
+
+# Начальный размер новых плавающих окон приложений
+window_width = 900
+window_height = 600
+# Размер окна самого Atlas при запуске ./preview.sh
+preview_width = 1280
+preview_height = 800
+cascade = 38
+move_step = 80
+pan_percent = 33 # Только для пользовательских команд pan
+zoom_step = 1.15
+layout = "us,ru"
+options = "grp:caps_toggle"
+repeat_delay = 300
+repeat_rate = 30
+modifier = "Alt" # Alt, Super или Ctrl
+move_button = "left"
+resize_modifier = "Super+Alt" # Win + Alt
+resize_button = "left"
+bindings = "keybindings.toml"

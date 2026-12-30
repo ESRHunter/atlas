@@ -1,0 +1,12 @@
+# Настройки применяются после сохранения. Alt+S открывает этот файл.
+[shell]
+enabled = true
+# "builtin" — панель Atlas. Для внешней оболочки укажите имя программы.
+command = "builtin"
+args = []
+# Примеры программ: "noctalia", "waybar", "qs", "ags".
+# Пример аргументов для Quickshell: ["-c", "my-shell"]
+# При ошибке запуска или выходе внешней оболочки восстановить панель Atlas.
+fallback = true
+# Для комплектного профиля Waybar задайте command = "waybar" и
+# args = ["-c", "{waybar}", "-s", "{waybar_css}"]

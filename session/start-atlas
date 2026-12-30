@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    exec dbus-run-session -- "$0"
+fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=Atlas
+export XDG_SESSION_DESKTOP=atlas
+export PATH="/usr/local/lib/atlas:$PATH"
+export XDG_DATA_DIRS="/usr/local/lib/atlas/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/atlas"
+if [ -z "${ATLAS_CONFIG:-}" ]; then
+    mkdir -p "$config_dir"
+    for file in appearance.toml monitors.toml autostart.toml shell.toml keybindings.toml atlas.toml; do
+        if [ ! -e "$config_dir/$file" ]; then
+            cp -n "/usr/local/share/atlas/$file" "$config_dir/$file"
+        fi
+    done
+    export ATLAS_CONFIG="$config_dir/atlas.toml"
+fi
+
+if [ "${ATLAS_AUDIO:-auto}" != off ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service ||
+            echo 'Atlas: проверьте пользовательские службы PipeWire.' >&2
+    elif command -v gentoo-pipewire-launcher >/dev/null; then
+        gentoo-pipewire-launcher &
+    fi
+fi
+exec /usr/local/lib/atlas/atlas --session
