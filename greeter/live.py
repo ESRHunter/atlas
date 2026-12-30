@@ -157,7 +157,11 @@ class Login:
             GLib.idle_add(self.reset, "Нет ответа от greetd. Повторите вход.")
             return
         if ok:
-            GLib.idle_add(Gtk.main_quit)
+            try:
+                if marker := os.environ.get("ATLAS_SESSION_MARKER"):
+                    Path(marker).touch()
+            finally:
+                GLib.idle_add(Gtk.main_quit)
         else:
             GLib.idle_add(self.reset, "Вход отменён или не удался.")
 

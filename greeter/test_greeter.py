@@ -9,7 +9,7 @@ import threading
 import tomllib
 import unittest
 
-from configure import COMMAND, configure
+from configure import COMMAND, LEGACY, configure
 from protocol import Conversation, receive
 
 
@@ -66,7 +66,12 @@ class Tests(unittest.TestCase):
             configure(config)
             self.assertEqual(tomllib.loads(config.read_text())["default_session"]["command"], COMMAND)
             self.assertEqual((Path(d) / "config.toml.before-atlas").read_text(), text)
+            config.write_text(text.replace("old", LEGACY))
+            configure(config)
+            self.assertEqual((Path(d) / "config.toml.before-atlas").read_text(), text)
             config.write_text(text)
+            configure(config)
+            config.write_text(text.replace("old", "custom"))
             with self.assertRaises(SystemExit):
                 configure(config)
 

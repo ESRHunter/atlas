@@ -27,7 +27,14 @@ if [ "${ATLAS_AUDIO:-auto}" != off ]; then
         systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service ||
             echo 'Atlas: проверьте пользовательские службы PipeWire.' >&2
     elif command -v gentoo-pipewire-launcher >/dev/null; then
-        gentoo-pipewire-launcher &
+        if pgrep -u "$(id -u)" -x pipewire >/dev/null; then
+            # The Gentoo launcher exits when even one daemon is already present.
+            if ! pgrep -u "$(id -u)" -x wireplumber >/dev/null; then
+                wireplumber &
+            fi
+        else
+            gentoo-pipewire-launcher &
+        fi
     fi
 fi
 exec /usr/local/lib/atlas/atlas --session

@@ -118,6 +118,8 @@ enum Button {
     Menu,
     Wifi,
     Bluetooth,
+    Volume,
+    Brightness,
     Language,
     Place(usize),
     Task(u32),
@@ -231,6 +233,49 @@ fn radio_icon(
     ctx.restore()
 }
 
+fn level_icon(
+    ctx: &Context,
+    x: i32,
+    h: i32,
+    brightness: bool,
+    muted: bool,
+) -> Result<(), cairo::Error> {
+    ctx.save()?;
+    ctx.translate(x as f64 + 13., (h / 2) as f64);
+    ctx.set_line_width(1.6);
+    ctx.set_line_cap(cairo::LineCap::Round);
+    if brightness {
+        ctx.arc(0., 0., 3.8, 0., std::f64::consts::TAU);
+        ctx.stroke()?;
+        for _ in 0..8 {
+            ctx.move_to(6.5, 0.);
+            ctx.line_to(8., 0.);
+            ctx.stroke()?;
+            ctx.rotate(std::f64::consts::FRAC_PI_4);
+        }
+    } else {
+        ctx.move_to(-8., -3.);
+        for (x, y) in [(-5., -3.), (-1., -7.), (-1., 7.), (-5., 3.), (-8., 3.)] {
+            ctx.line_to(x, y);
+        }
+        ctx.close_path();
+        ctx.fill()?;
+        if muted {
+            ctx.move_to(2., -3.);
+            ctx.line_to(8., 3.);
+            ctx.move_to(2., 3.);
+            ctx.line_to(8., -3.);
+            ctx.stroke()?;
+        } else {
+            for r in [5., 8.] {
+                ctx.arc(-1., 0., r, -0.75, 0.75);
+                ctx.stroke()?;
+            }
+        }
+    }
+    ctx.restore()
+}
+
 impl Bar {
     fn draw(
         model: Model,
@@ -295,14 +340,34 @@ impl Bar {
                     hits.push((right..right + 32, button));
                 }
             }
-            if let Some(percent) = model.battery.filter(|_| width > 300) {
+            if width >= 300 {
+                let cell = if width >= 690 { 68 } else { 29 };
+                for (button, value, muted) in [
+                    (
+                        Button::Volume,
+                        model.radios.volume.map(|v| v.0),
+                        model.radios.volume.is_none_or(|v| v.1),
+                    ),
+                    (Button::Brightness, model.radios.brightness, false),
+                ] {
+                    right -= cell;
+                    color(&ctx, if value.is_some() { cfg.text } else { cfg.muted });
+                    level_icon(&ctx, right, h, matches!(button, Button::Brightness), muted)?;
+                    if cell > 29 {
+                        let label = value.map_or_else(|| "—".into(), |v| format!("{v}%"));
+                        text(&label, right + 23, cell - 23, cfg.muted);
+                    }
+                    hits.push((right..right + cell, button));
+                }
+            }
+            if let Some(percent) = model.battery.filter(|_| width > 375) {
                 right -= 54;
                 text(&format!("{percent}%"), right, 54, cfg.muted);
             }
         }
-        let count = if width >= 550 {
+        let count = if right >= 330 {
             9
-        } else if width >= 490 {
+        } else if right >= 235 {
             5
         } else {
             0
@@ -588,11 +653,13 @@ impl Atlas {
             return;
         };
         match action {
-            Button::Wifi | Button::Bluetooth => {
-                let mode = if matches!(action, Button::Wifi) {
-                    "wifi"
-                } else {
-                    "bluetooth"
+            Button::Volume if button == 0x111 => self.launch("mute"),
+            Button::Wifi | Button::Bluetooth | Button::Volume | Button::Brightness => {
+                let mode = match action {
+                    Button::Volume => "volume",
+                    Button::Brightness => "brightness",
+                    Button::Bluetooth => "bluetooth",
+                    _ => "wifi",
                 };
                 if let Err(err) = self.spawn(&["python3".into(), "{tools}".into(), mode.into()]) {
                     self.notify(err.to_string());
@@ -665,6 +732,14 @@ mod tests {
                         (true, super::Button::Wifi) | (false, super::Button::Bluetooth)
                     )));
             }
+            assert!(bar
+                .hits
+                .iter()
+                .any(|(r, b)| r.contains(&590) && matches!(b, super::Button::Volume)));
+            assert!(bar
+                .hits
+                .iter()
+                .any(|(r, b)| r.contains(&530) && matches!(b, super::Button::Brightness)));
             let (x, y) = position.origin(800, 800, cfg.height);
             let (x, y) = if position.vertical() {
                 (x + 10, 716)

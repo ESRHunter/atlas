@@ -22,6 +22,8 @@ pub enum Link {
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Status {
+    pub volume: Option<(u16, bool)>,
+    pub brightness: Option<u16>,
     pub wifi: Link,
     pub bluetooth: Link,
 }
@@ -102,9 +104,49 @@ fn bluetooth(objects: &Objects) -> Link {
     state
 }
 
+fn get_volume() -> Option<(u16, bool)> {
+    let output = std::process::Command::new("wpctl")
+        .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
+        .env("LC_ALL", "C")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = std::str::from_utf8(&output.stdout).ok()?;
+    let value = text.split_whitespace().nth(1)?.parse::<f64>().ok()?;
+    Some(((value * 100.).round() as u16, text.contains("MUTED")))
+}
+
+fn get_brightness() -> Option<u16> {
+    let mut paths: Vec<_> = std::fs::read_dir("/sys/class/backlight")
+        .ok()?
+        .flatten()
+        .map(|d| d.path())
+        .collect();
+    paths.sort();
+    paths.into_iter().find_map(|path| {
+        let read = |key: &str| {
+            std::fs::read_to_string(path.join(key))
+                .ok()?
+                .trim()
+                .parse::<f64>()
+                .ok()
+        };
+        let max = read("max_brightness")?;
+        let level = read("brightness")?;
+        (max > 0.).then(|| (100. * level / max).round() as u16)
+    })
+}
+
 fn read() -> Status {
+    let levels = Status {
+        volume: get_volume(),
+        brightness: get_brightness(),
+        ..Status::default()
+    };
     let Ok(bus) = gio::bus_get_sync(BusType::System, None::<&gio::Cancellable>) else {
-        return Status::default();
+        return levels;
     };
     Status {
         wifi: objects(&bus, "org.freedesktop.NetworkManager", "/org/freedesktop")
@@ -115,6 +157,7 @@ fn read() -> Status {
             .as_ref()
             .map(bluetooth)
             .unwrap_or_default(),
+        ..levels
     }
 }
 
@@ -129,7 +172,7 @@ impl Monitor {
             let (tx, rx) = mpsc::sync_channel(1);
             std::thread::spawn(move || {
                 while tx.send(read()).is_ok() {
-                    std::thread::sleep(Duration::from_secs(3));
+                    std::thread::sleep(Duration::from_secs(2));
                 }
             });
             rx

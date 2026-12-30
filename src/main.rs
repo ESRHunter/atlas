@@ -101,7 +101,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             TimeoutAction::ToDuration(interval)
         })?;
-    if std::env::var_os("ATLAS_PRIVATE_BUS").is_some() && !native {
+    if native || std::env::var_os("ATLAS_PRIVATE_BUS").is_some() {
         let args = [
             "dbus-update-activation-environment",
             "WAYLAND_DISPLAY",

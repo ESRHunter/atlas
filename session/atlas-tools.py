@@ -4,28 +4,6 @@ import sys
 import subprocess
 from pathlib import Path
 
-def adjust_brightness(direction):
-    panels = sorted(Path("/sys/class/backlight").glob("*"))
-    if not panels:
-        raise SystemExit("Нет доступной подсветки монитора")
-    panel = panels[0]
-    maximum = int((panel / "max_brightness").read_text())
-    current = int((panel / "brightness").read_text())
-    level = min(maximum, max(1, current + direction * max(1, maximum // 20)))
-    subprocess.run([
-        "busctl", "--system", "call", "org.freedesktop.login1",
-        "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
-        "SetBrightness", "ssu", "backlight", panel.name, str(level)
-    ], check=True)
-
-
-if __name__ == "__main__" and sys.argv[1] in ("brighter", "dimmer"):
-    adjust_brightness(1 if sys.argv[1] == "brighter" else -1)
-    sys.exit(0)
-
-if __name__ == "__main__" and sys.argv[1] == "bluetooth":
-    os.execlp("blueman-manager", "blueman-manager")
-
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -161,13 +139,24 @@ def files(window):
 
 if __name__ == "__main__":
     mode = sys.argv[1]
+    if mode in ("brighter", "dimmer"):
+        from atlas_controls import brightness
+        brightness(step=1 if mode == "brighter" else -1)
+        sys.exit(0)
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
     windows = {"apps": applications, "files": files, "wallpaper": wallpaper}
     if mode == "wifi":
         from atlas_wifi import Wifi
         windows["wifi"] = Wifi
-    window = Gtk.Window(title={"wifi": "Wi-Fi · Atlas", "apps": "Приложения", "wallpaper": "Обои", "files": "Файлы"}[mode])
-    window.set_default_size(520 if mode in ("apps", "wifi") else 840, 480)
+    if mode in ("volume", "brightness", "bluetooth"):
+        from atlas_controls import Bluetooth, Controls
+        windows[mode] = Bluetooth if mode == "bluetooth" else lambda window: Controls(window, mode)
+    window = Gtk.Window(title={"volume":"Звук и яркость", "brightness":"Звук и яркость",
+                               "bluetooth":"Bluetooth · Atlas", "wifi": "Wi-Fi · Atlas", "apps": "Приложения", "wallpaper": "Обои", "files": "Файлы"}[mode])
+    if mode in ("volume", "brightness"):
+        window.set_default_size(390, 220)
+    else:
+        window.set_default_size(520 if mode in ("apps", "wifi", "bluetooth") else 840, 480)
     window.connect("destroy", Gtk.main_quit)
     window.connect("key-press-event", lambda w, e: w.destroy() if e.keyval == Gdk.KEY_Escape else False)
     windows[mode](window)

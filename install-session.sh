@@ -18,7 +18,7 @@ if [ -x target/tools/bin/alacritty ]; then
     install -Dsm755 target/tools/bin/alacritty "$prefix/lib/atlas/alacritty"
 fi
 install -Dm644 session/atlas-tools.py "$prefix/lib/atlas/atlas-tools.py"
-for file in atlas_wifi.py waybar.jsonc waybar.css; do
+for file in atlas_controls.py atlas_wifi.py waybar.jsonc waybar.css; do
     install -Dm644 "session/$file" "$prefix/lib/atlas/$file"
 done
 for file in appearance.toml monitors.toml autostart.toml shell.toml keybindings.toml atlas.toml; do

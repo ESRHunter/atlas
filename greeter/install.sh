@@ -8,6 +8,6 @@ env -u DISPLAY -u WAYLAND_DISPLAY GDK_BACKEND=none /usr/bin/python3 -IsB -c 'imp
 dest=/usr/local/lib/atlas/greeter
 install -d -m755 "$dest"
 install -m644 preview.py live.py protocol.py sway.conf "$dest/"
-install -m755 run "$dest/run"
+install -m755 run session "$dest/"
 /usr/bin/python3 -IB configure.py
 echo 'Atlas Greeter настроен. Службы не перезапускались. Для входа нужен активный greetd.'

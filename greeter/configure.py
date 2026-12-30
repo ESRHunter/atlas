@@ -7,7 +7,8 @@ import shutil
 import tempfile
 import tomllib
 
-COMMAND = "/usr/bin/dbus-run-session -- /usr/bin/sway -c /usr/local/lib/atlas/greeter/sway.conf"
+COMMAND = "/usr/local/lib/atlas/greeter/session"
+LEGACY = "/usr/bin/dbus-run-session -- /usr/bin/sway -c /usr/local/lib/atlas/greeter/sway.conf"
 
 
 def configure(path):
@@ -21,6 +22,7 @@ def configure(path):
         raise SystemExit("Нужен непривилегированный пользователь greetd")
     if session.get("command") == COMMAND:
         return
+    upgrading = session.get("command") == LEGACY
     lines = original.splitlines(keepends=True)
     inside = False
     for i, line in enumerate(lines):
@@ -34,7 +36,7 @@ def configure(path):
     if tomllib.loads(updated) != config:
         raise SystemExit("Нестандартный конфиг greetd. Измените default_session.command вручную.")
     backup = path.with_name("config.toml.before-atlas")
-    if backup.exists() or backup.is_symlink():
+    if backup.is_symlink() or (backup.exists() and not upgrading and backup.read_text() != original):
         raise SystemExit(f"Уже есть резервная копия {backup}. Проверьте её перед заменой.")
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
         tmp.write(updated.encode())
@@ -42,7 +44,8 @@ def configure(path):
     try:
         os.chown(temp, path.stat().st_uid, path.stat().st_gid)
         shutil.copystat(path, temp)
-        os.link(path, backup)
+        if not backup.exists():
+            os.link(path, backup)
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
