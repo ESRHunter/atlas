@@ -10,18 +10,28 @@ impl Atlas {
             local.with_file_name("../tools/bin/alacritty")
         };
         let preview = std::env::var_os("ATLAS_PRIVATE_BUS").is_some() && self.session.is_none();
+        // Preserve the original Gentoo binding on systems using other Firefox names.
+        let program = if args[0] == "firefox-bin" {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            ["firefox-bin", "firefox", "firefox-esr"]
+                .into_iter()
+                .find(|name| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
+                .unwrap_or("firefox-bin")
+        } else {
+            args[0].as_str()
+        };
         let mut command = if preview
             && matches!(
-                args[0].as_str(),
-                "firefox-bin" | "firefox" | "chromium" | "google-chrome"
+                program,
+                "firefox-esr" | "firefox-bin" | "firefox" | "chromium" | "google-chrome"
             ) {
             let mut cmd = Command::new("atlas-preview-launch");
-            cmd.arg(&args[0]);
+            cmd.arg(program);
             cmd
         } else if args[0] == "alacritty" && local.is_file() {
             Command::new(local)
         } else {
-            Command::new(&args[0])
+            Command::new(program)
         };
         if preview && args[0] == "fuzzel" && !args.iter().any(|a| a.starts_with("--launch-prefix"))
         {
