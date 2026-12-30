@@ -6,10 +6,16 @@ check_plan() {
     local plan
     plan=$(./install.sh --dry-run "$1")
     [[ $plan == *"sudo $2 "* && $plan == *"$3"* && $plan == *"$4"* ]]
-    for package in foot fuzzel swaylock pipewire wireplumber; do
+    for package in foot fuzzel swaylock pipewire wireplumber bluez blueman; do
         [[ $plan == *"$package"* ]]
     done
     [[ $plan == *'build --release --locked'*'--session --check'*'sudo ./install-session.sh'* ]]
+    case "$1" in
+        debian|ubuntu) [[ $plan == *gir1.2-nm-1.0*libspa-0.2-bluetooth* ]] ;;
+        arch) [[ $plan == *libnm*bluez-utils*pipewire-audio* ]] ;;
+        gentoo) [[ $plan == *wifi*introspection*net-wireless/bluez* ]] ;;
+        fedora) [[ $plan == *NetworkManager-wifi*NetworkManager-libnm* ]] ;;
+    esac
     echo "$1 OK"
 }
 check_plan arch pacman pipewire-pulse seatd

@@ -52,7 +52,8 @@ if [[ $mode != --skip-deps ]]; then
             manager=(pacman -S --needed)
             packages=("${common[@]}" base-devel pkgconf wayland libinput libdrm mesa
                 systemd-libs seatd libxkbcommon cairo pango dbus xorg-xwayland
-                ttf-dejavu pipewire-pulse pipewire-alsa gtk3 python-gobject networkmanager firefox)
+                ttf-dejavu pipewire-pulse pipewire-alsa gtk3 python-gobject networkmanager firefox
+                libnm wpa_supplicant bluez bluez-utils blueman pipewire-audio polkit)
             compiler=(rust)
             ;;
         debian|ubuntu)
@@ -60,7 +61,8 @@ if [[ $mode != --skip-deps ]]; then
             packages=("${common[@]}" build-essential pkg-config libwayland-dev libinput-dev
                 libdrm-dev libgbm-dev libegl1 libgles2 libudev-dev libseat-dev libxkbcommon-dev
                 libcairo2-dev libpango1.0-dev dbus-daemon xwayland fonts-dejavu-core
-                pipewire-pulse pipewire-alsa python3-gi gir1.2-gtk-3.0 network-manager ca-certificates)
+                pipewire-pulse pipewire-alsa python3-gi gir1.2-gtk-3.0 network-manager ca-certificates
+                gir1.2-nm-1.0 wpasupplicant bluez blueman libspa-0.2-bluetooth polkitd)
             if [[ $distro == debian ]]; then packages+=(firefox-esr); else packages+=(firefox); fi
             compiler=(rustup)
             ;;
@@ -70,7 +72,8 @@ if [[ $mode != --skip-deps ]]; then
                 libdrm-devel mesa-libgbm-devel mesa-libEGL libglvnd-gles systemd-devel
                 libseat-devel libxkbcommon-devel cairo-devel pango-devel dbus-daemon
                 xorg-x11-server-Xwayland dejavu-sans-fonts dejavu-sans-mono-fonts
-                pipewire-pulseaudio pipewire-alsa gtk3 python3-gobject NetworkManager-tui firefox)
+                pipewire-pulseaudio pipewire-alsa gtk3 python3-gobject NetworkManager-tui firefox
+                NetworkManager NetworkManager-wifi NetworkManager-libnm wpa_supplicant bluez blueman polkit)
             compiler=(rust cargo)
             ;;
         gentoo)
@@ -79,9 +82,10 @@ if [[ $mode != --skip-deps ]]; then
                 x11-libs/libdrm media-libs/mesa sys-auth/seatd x11-libs/libxkbcommon
                 x11-libs/cairo x11-libs/pango sys-apps/dbus x11-base/xwayland
                 media-fonts/dejavu gui-terms/foot gui-apps/fuzzel 'gui-apps/swaylock[pam]'
-                'media-video/pipewire[sound-server,pipewire-alsa]' media-video/wireplumber
+                'media-video/pipewire[sound-server,pipewire-alsa,bluetooth]' media-video/wireplumber
                 'x11-libs/gtk+:3[introspection,wayland]' dev-python/pygobject
-                app-editors/nano sys-process/btop 'net-misc/networkmanager[tools]' www-client/firefox-bin)
+                app-editors/nano sys-process/btop 'net-misc/networkmanager[tools,wifi,introspection]' www-client/firefox-bin
+                net-wireless/wpa_supplicant net-wireless/bluez net-wireless/blueman sys-auth/polkit)
             compiler=(dev-lang/rust-bin)
             if [[ $mode != --dry-run ]] && ! portageq get_repo_path / guru >/dev/null 2>&1 &&
                 ! portageq match / gui-apps/fuzzel | grep -q .; then
@@ -119,6 +123,34 @@ if [[ $mode != --skip-deps ]]; then
     run sudo "${manager[@]}" "${packages[@]}"
 fi
 
+# A second network manager can disconnect a working interface. Ask first.
+offer_service() {
+    local service=$1 answer
+    if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
+        if systemctl is-active --quiet "$service" && systemctl is-enabled --quiet "$service"; then return; fi
+        local manager=systemd
+    elif command -v rc-service >/dev/null && command -v rc-update >/dev/null; then
+        if rc-service "$service" status >/dev/null 2>&1 && [[ -e /etc/runlevels/default/$service ]]; then return; fi
+        local manager=openrc
+    else
+        echo "Проверьте службу $service вручную."
+        return
+    fi
+    if [[ $service == NetworkManager ]]; then
+        echo 'Если сетью управляет другая служба, запуск NetworkManager может прервать соединение.'
+    fi
+    if [[ -t 0 ]] && read -r -p "Запустить $service и включить автозагрузку? [y/N] " answer && [[ $answer == [Yy] ]]; then
+        if [[ $manager == systemd ]]; then
+            sudo systemctl enable --now "$service" || echo "Проверьте службу $service."
+        else
+            sudo rc-update add "$service" default || echo "Проверьте автозагрузку $service."
+            rc-service "$service" status >/dev/null 2>&1 || sudo rc-service "$service" start || echo "Проверьте службу $service."
+        fi
+    else
+        echo "Настройки $service оставлены без изменений."
+    fi
+}
+
 cargo_cmd=(cargo)
 if ! rust_ready && [[ $mode != --skip-deps ]] &&
     { command -v rustup >/dev/null || [[ ${compiler[0]} == rustup ]]; }; then
@@ -130,14 +162,20 @@ if [[ $mode != --dry-run ]]; then
     if [[ ${cargo_cmd[0]} == cargo ]]; then
         rust_ready || fail 'Нужны Rust 1.89+ и Cargo. См. README.md.'
     fi
-    for tool in foot fuzzel dbus-run-session Xwayland swaylock pipewire wireplumber wpctl python3; do
+    for tool in foot fuzzel dbus-run-session Xwayland swaylock pipewire wireplumber wpctl python3 nmcli nmtui blueman-manager; do
         command -v "$tool" >/dev/null || fail "Не найден $tool"
     done
-    python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk'
+    python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("NM", "1.0"); from gi.repository import Gtk, NM'
 fi
 run "${cargo_cmd[@]}" build --release --locked
 run target/release/atlas --session --check
 run sudo ./install-session.sh
+if [[ $mode == install ]]; then
+    offer_service NetworkManager
+    offer_service bluetooth
+elif [[ $mode == --dry-run ]]; then
+    echo 'При необходимости будет предложен запуск NetworkManager и bluetooth.'
+fi
 if [[ $greeter == yes ]]; then
     run sudo ./greeter/install.sh
 fi

@@ -13,6 +13,7 @@ mod ipc;
 mod native;
 mod panel;
 mod protocols;
+mod radios;
 mod session;
 mod shell;
 mod snap;

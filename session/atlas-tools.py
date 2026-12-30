@@ -23,6 +23,9 @@ if __name__ == "__main__" and sys.argv[1] in ("brighter", "dimmer"):
     adjust_brightness(1 if sys.argv[1] == "brighter" else -1)
     sys.exit(0)
 
+if __name__ == "__main__" and sys.argv[1] == "bluetooth":
+    os.execlp("blueman-manager", "blueman-manager")
+
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -159,10 +162,14 @@ def files(window):
 if __name__ == "__main__":
     mode = sys.argv[1]
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
-    window = Gtk.Window(title={"apps": "Приложения", "wallpaper": "Обои", "files": "Файлы"}[mode])
-    window.set_default_size(520 if mode == "apps" else 840, 480)
+    windows = {"apps": applications, "files": files, "wallpaper": wallpaper}
+    if mode == "wifi":
+        from atlas_wifi import Wifi
+        windows["wifi"] = Wifi
+    window = Gtk.Window(title={"wifi": "Wi-Fi · Atlas", "apps": "Приложения", "wallpaper": "Обои", "files": "Файлы"}[mode])
+    window.set_default_size(520 if mode in ("apps", "wifi") else 840, 480)
     window.connect("destroy", Gtk.main_quit)
     window.connect("key-press-event", lambda w, e: w.destroy() if e.keyval == Gdk.KEY_Escape else False)
-    {"apps": applications, "files": files, "wallpaper": wallpaper}[mode](window)
+    windows[mode](window)
     window.show_all()
     Gtk.main()

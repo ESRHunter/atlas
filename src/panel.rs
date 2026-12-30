@@ -97,6 +97,7 @@ type Color = [f32; 4];
 
 #[derive(Default)]
 pub struct Panel {
+    radios: crate::radios::Monitor,
     outputs: HashMap<String, Bar>,
     status: Option<(Instant, String, Option<i32>)>,
     pub pressed: Option<u32>,
@@ -110,10 +111,13 @@ struct Model {
     layout: String,
     clock: String,
     battery: Option<i32>,
+    radios: crate::radios::Status,
 }
 #[derive(Clone, Copy)]
 enum Button {
     Menu,
+    Wifi,
+    Bluetooth,
     Language,
     Place(usize),
     Task(u32),
@@ -144,6 +148,87 @@ fn battery() -> Option<i32> {
                 .parse()
                 .ok()
         })
+}
+
+fn radio_icon(
+    ctx: &Context,
+    x: i32,
+    h: i32,
+    wifi: bool,
+    link: crate::radios::Link,
+    cfg: &crate::config::Panel,
+) -> Result<(), cairo::Error> {
+    use crate::radios::Link;
+    let connected = matches!(link, Link::Connected(_));
+    ctx.save()?;
+    ctx.translate(x as f64 + 16., (h / 2) as f64);
+    ctx.set_line_cap(cairo::LineCap::Round);
+    ctx.set_line_join(cairo::LineJoin::Round);
+    ctx.set_line_width(1.7);
+    let muted = cfg.muted;
+    let dim = |ctx: &Context| {
+        ctx.set_source_rgba(muted[0] as f64, muted[1] as f64, muted[2] as f64, 0.45)
+    };
+    color(ctx, if connected { cfg.text } else { muted });
+    if wifi {
+        ctx.arc(0., 5., 1.5, 0., std::f64::consts::TAU);
+        ctx.fill()?;
+        for (radius, threshold) in [(5., 1), (9., 35), (13., 68)] {
+            if matches!(link, Link::Connected(Some(level)) if level >= threshold) {
+                color(ctx, cfg.text);
+            } else {
+                dim(ctx);
+            }
+            ctx.arc(0., 5., radius, -2.35, -0.79);
+            ctx.stroke()?;
+        }
+    } else {
+        ctx.move_to(-6., -5.);
+        for (a, b) in [(4., 4.), (-1., 8.), (-1., -8.), (4., -4.), (-6., 5.)] {
+            ctx.line_to(a, b);
+        }
+        ctx.stroke()?;
+        if let Link::Connected(Some(level)) = link {
+            for i in 0..3 {
+                if level >= i * 33 {
+                    color(ctx, cfg.text);
+                } else {
+                    dim(ctx);
+                }
+                ctx.rectangle(
+                    6. + i as f64 * 2.5,
+                    5. - i as f64 * 3.,
+                    1.6,
+                    3. + i as f64 * 3.,
+                );
+                ctx.fill()?;
+            }
+        }
+    }
+    match link {
+        Link::Unavailable | Link::Off => {
+            ctx.move_to(-9., -8.);
+            ctx.line_to(9., 8.);
+            color(ctx, cfg.background);
+            ctx.set_line_width(4.);
+            ctx.stroke_preserve()?;
+            color(ctx, muted);
+            ctx.set_line_width(1.6);
+            ctx.stroke()?;
+        }
+        Link::Idle => {
+            color(ctx, muted);
+            ctx.arc(9., 5., 2.2, 0., std::f64::consts::TAU);
+            ctx.stroke()?;
+        }
+        Link::Connected(None) => {
+            color(ctx, cfg.text);
+            ctx.arc(9., 5., 2.4, 0., std::f64::consts::TAU);
+            ctx.fill()?;
+        }
+        _ => {}
+    }
+    ctx.restore()
 }
 
 impl Bar {
@@ -200,6 +285,16 @@ impl Bar {
             right -= 40;
             text(&model.layout, right, 40, cfg.muted);
             hits.push((right..right + 40, Button::Language));
+            if width >= 240 {
+                for (button, link) in [
+                    (Button::Bluetooth, model.radios.bluetooth),
+                    (Button::Wifi, model.radios.wifi),
+                ] {
+                    right -= 32;
+                    radio_icon(&ctx, right, h, matches!(button, Button::Wifi), link, cfg)?;
+                    hits.push((right..right + 32, button));
+                }
+            }
             if let Some(percent) = model.battery.filter(|_| width > 300) {
                 right -= 54;
                 text(&format!("{percent}%"), right, 54, cfg.muted);
@@ -396,6 +491,7 @@ impl Atlas {
                     .to_uppercase(),
                 clock: clock.clone(),
                 battery: *battery,
+                radios: self.panel.radios.status(),
             };
             let name = output.name();
             if self
@@ -492,6 +588,16 @@ impl Atlas {
             return;
         };
         match action {
+            Button::Wifi | Button::Bluetooth => {
+                let mode = if matches!(action, Button::Wifi) {
+                    "wifi"
+                } else {
+                    "bluetooth"
+                };
+                if let Err(err) = self.spawn(&["python3".into(), "{tools}".into(), mode.into()]) {
+                    self.notify(err.to_string());
+                }
+            }
             Button::Language => self.navigate(Action::Language, time),
             Button::Menu => self.launch("apps"),
             Button::Place(i) => self.navigate(
@@ -528,7 +634,7 @@ mod tests {
     use super::Position::*;
     use crate::windows::Rect;
     #[test]
-    fn language_hit_tracks_clock_and_orientation() {
+    fn radio_and_language_hits_track_clock_and_orientation() {
         for position in [Top, Bottom, Left, Right] {
             let cfg = crate::config::Panel {
                 position,
@@ -542,8 +648,23 @@ mod tests {
                 layout: "US".into(),
                 clock: "12:34".into(),
                 battery: None,
+                radios: Default::default(),
             };
             let bar = super::Bar::draw(model, &cfg, [1.; 4]).unwrap();
+            for (along, wifi) in [(652, true), (684, false)] {
+                let (x, y) = position.origin(800, 800, cfg.height);
+                let (x, y) = if position.vertical() {
+                    (x + 10, along)
+                } else {
+                    (along, y + 10)
+                };
+                let offset = position.hit(800, 800, cfg.height, x, y).unwrap();
+                assert!(bar.hits.iter().any(|(range, btn)| range.contains(&offset)
+                    && matches!(
+                        (wifi, btn),
+                        (true, super::Button::Wifi) | (false, super::Button::Bluetooth)
+                    )));
+            }
             let (x, y) = position.origin(800, 800, cfg.height);
             let (x, y) = if position.vertical() {
                 (x + 10, 716)
