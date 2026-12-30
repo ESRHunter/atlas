@@ -30,6 +30,7 @@ use std::{
 
 smithay::backend::renderer::element::render_elements! {
     pub Overlay<=GlesRenderer>;
+    Cursor=RescaleRenderElement<WaylandSurfaceRenderElement<GlesRenderer>>,
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Window=smithay::backend::renderer::element::Wrap<WaylandSurfaceRenderElement<GlesRenderer>>,
     Rounded=crate::rounded::Rounded,

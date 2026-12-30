@@ -33,6 +33,8 @@ use smithay::{
 };
 
 pub struct Atlas {
+    pub cursor_image: smithay::input::pointer::CursorImageStatus,
+    pub arrow: smithay::backend::renderer::element::memory::MemoryRenderBuffer,
     pub wallpaper: crate::wallpaper::Wallpaper,
     pub screen_lock: crate::lock::ScreenLock,
     pub shell: crate::shell::ShellProcess,
@@ -113,6 +115,8 @@ impl Atlas {
         let primary = PrimarySelectionState::new::<Self>(&dh);
         let clipboard = DataControlState::new::<Self, _>(&dh, Some(&primary), |_| true);
         Ok(Self {
+            cursor_image: smithay::input::pointer::CursorImageStatus::default_named(),
+            arrow: crate::native::arrow()?,
             wallpaper: crate::wallpaper::Wallpaper::new(&config),
             screen_lock: crate::lock::ScreenLock::new(&dh),
             shell: Default::default(),

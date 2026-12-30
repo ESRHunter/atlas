@@ -30,8 +30,9 @@ impl SeatHandler for Atlas {
     fn cursor_image(
         &mut self,
         _seat: &Seat<Self>,
-        _image: smithay::input::pointer::CursorImageStatus,
+        image: smithay::input::pointer::CursorImageStatus,
     ) {
+        self.cursor_image = image;
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&crate::x11::Focus>) {

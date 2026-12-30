@@ -11,7 +11,7 @@ use smithay::{
         renderer::{
             damage::OutputDamageTracker,
             element::{
-                solid::{SolidColorBuffer, SolidColorRenderElement},
+                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 Kind,
             },
             gles::GlesRenderer,
@@ -195,7 +195,12 @@ pub fn init(events: &mut EventLoop<Atlas>, data: &mut Atlas) -> Result<(), Error
     data.session = Some(session);
     events.handle().insert_source(
         LibinputInputBackend::new(input.clone()),
-        |event, _, data| {
+        |mut event, _, data| {
+            if let smithay::backend::input::InputEvent::DeviceAdded { device } = &mut event {
+                if device.config_tap_finger_count() > 0 {
+                    let _ = device.config_tap_set_enabled(true);
+                }
+            }
             data.process_input_event(event);
         },
     )?;
@@ -278,10 +283,7 @@ impl Monitor {
 
     fn draw(&mut self, renderer: &mut GlesRenderer, state: &mut Atlas) -> Result<(), Error> {
         state.prepare_frame();
-        let mut elements: Vec<_> = cursor(state, &self.output)
-            .into_iter()
-            .map(crate::panel::Overlay::Solid)
-            .collect();
+        let mut elements = cursor(state, &self.output, renderer);
         elements.extend(state.overlay(renderer, &self.output));
         let (mut buffer, age) = self.surface.next_buffer()?;
         let (sync, capture) = {
@@ -312,24 +314,115 @@ impl Monitor {
     }
 }
 
-pub fn cursor(state: &Atlas, output: &Output) -> Vec<SolidColorRenderElement> {
+pub fn arrow() -> Result<MemoryRenderBuffer, Error> {
+    let mut image = cairo::ImageSurface::create(cairo::Format::ARgb32, 24, 28)?;
+    let ctx = cairo::Context::new(&image)?;
+    ctx.move_to(2., 2.);
+    for (x, y) in [
+        (2., 21.),
+        (7., 16.),
+        (11., 25.),
+        (15., 23.),
+        (11., 15.),
+        (19., 15.),
+    ] {
+        ctx.line_to(x, y);
+    }
+    ctx.close_path();
+    ctx.set_source_rgb(1., 1., 1.);
+    ctx.fill_preserve()?;
+    ctx.set_line_join(cairo::LineJoin::Round);
+    ctx.set_line_width(1.6);
+    ctx.set_source_rgb(0.06, 0.06, 0.06);
+    ctx.stroke()?;
+    drop(ctx);
+    let buffer = MemoryRenderBuffer::from_slice(
+        &image.data()?,
+        Fourcc::Argb8888,
+        (24, 28),
+        1,
+        Transform::Normal,
+        None,
+    );
+    Ok(buffer)
+}
+
+pub fn cursor(
+    state: &Atlas,
+    output: &Output,
+    renderer: &mut GlesRenderer,
+) -> Vec<crate::panel::Overlay> {
+    use crate::panel::Overlay;
+    use smithay::{
+        backend::renderer::element::{
+            surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
+            utils::RescaleRenderElement,
+            Element,
+        },
+        input::pointer::{CursorImageStatus, CursorImageSurfaceData},
+        reexports::wayland_server::Resource,
+        wayland::compositor::with_states,
+    };
+    let pointer = state.seat.get_pointer().unwrap();
     let base = state.space.output_geometry(output).unwrap().loc.to_f64();
-    let pos = state.seat.get_pointer().unwrap().current_location() - base;
-    let pos = pos
-        .to_physical(output.current_scale().fractional_scale())
+    let scale = output.current_scale().fractional_scale();
+    let pos = (pointer.current_location() - base)
+        .to_physical(scale)
         .to_i32_round::<i32>();
-    let mut elements = Vec::new();
-    for (size, color) in [(1, [1., 1., 1., 1.]), (3, [0., 0., 0., 1.])] {
-        for (w, h) in [(size, 14 + size), (14 + size, size)] {
-            let buffer = SolidColorBuffer::new((w, h), color);
-            elements.push(SolidColorRenderElement::from_buffer(
-                &buffer,
-                (pos.x - w / 2, pos.y - h / 2),
-                1.,
-                1.,
-                Kind::Cursor,
-            ));
+    if !state.locked() && pointer.current_focus().is_some() {
+        match &state.cursor_image {
+            CursorImageStatus::Hidden => return vec![],
+            CursorImageStatus::Surface(surface) if surface.is_alive() => {
+                let hotspot = with_states(surface, |s| {
+                    s.data_map
+                        .get::<CursorImageSurfaceData>()
+                        .map(|data| data.lock().unwrap().hotspot)
+                        .unwrap_or_default()
+                });
+                let loc = (pos.x - hotspot.x, pos.y - hotspot.y);
+                let parts: Vec<WaylandSurfaceRenderElement<GlesRenderer>> =
+                    render_elements_from_surface_tree(renderer, surface, loc, 1., 1., Kind::Cursor);
+                if !parts.is_empty() {
+                    return parts
+                        .into_iter()
+                        .map(|el| {
+                            let desired = el.geometry(1.0.into());
+                            let actual = el.geometry(scale.into()).size;
+                            let factor = (
+                                desired.size.w as f64 / actual.w.max(1) as f64,
+                                desired.size.h as f64 / actual.h.max(1) as f64,
+                            );
+                            Overlay::Cursor(RescaleRenderElement::from_element(
+                                el,
+                                desired.loc,
+                                factor,
+                            ))
+                        })
+                        .collect();
+                }
+            }
+            _ => {}
         }
     }
-    elements
+    let origin = pos - smithay::utils::Point::from((2, 2));
+    let Ok(el) = MemoryRenderBufferRenderElement::from_buffer(
+        renderer,
+        origin.to_f64(),
+        &state.arrow,
+        None,
+        None,
+        None,
+        Kind::Cursor,
+    ) else {
+        return vec![];
+    };
+    let actual = el.geometry(scale.into()).size;
+    let desired = el.geometry(1.0.into()).size;
+    let factor = (
+        desired.w as f64 / actual.w.max(1) as f64,
+        desired.h as f64 / actual.h.max(1) as f64,
+    );
+    vec![Overlay::Bar(RescaleRenderElement::from_element(
+        el, origin, factor,
+    ))]
 }

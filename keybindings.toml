@@ -71,4 +71,4 @@
 "XF86MonBrightnessUp" = "run brightness_up"
 "XF86MonBrightnessDown" = "run brightness_down"
 
-"Mod+Shift+space" = "language"   # Следующая раскладка
+"Super+space" = "language"   # Следующая раскладка

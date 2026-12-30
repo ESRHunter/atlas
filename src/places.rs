@@ -19,6 +19,7 @@ pub struct Places {
     pub views: [Option<(Point<i32, Logical>, f64)>; 9],
     pub absolute_sample: Option<Point<f64, Logical>>,
     pub pan_remainder: Option<Point<f64, Logical>>,
+    pub pinch_start: Option<f64>,
     pub column_scroll: f64,
     pub intercepted: HashSet<Keycode>,
 }
@@ -41,6 +42,7 @@ pub enum Action {
     Quit,
     Reload,
     Zoom(i32),
+    ZoomTo(f64),
     Overview,
     Toggle(usize),
     Visit(usize),
@@ -87,7 +89,12 @@ impl Atlas {
         let visible = |zoom: f64| physical.to_f64().to_logical(zoom).to_i32_round();
         if matches!(
             action,
-            Action::Pan(..) | Action::Move(..) | Action::Zoom(..) | Action::Overview | Action::Back
+            Action::Pan(..)
+                | Action::Move(..)
+                | Action::Zoom(..)
+                | Action::ZoomTo(..)
+                | Action::Overview
+                | Action::Back
         ) && (self.fullscreen_on(&output).is_some()
             || (self.layout() != crate::tiling::Layout::Floating
                 && !matches!(action, Action::Move(..))))
@@ -203,6 +210,14 @@ impl Atlas {
                 }
                 focus = Some(window);
                 origin(bounds, view.size)
+            }
+            Action::ZoomTo(target) => {
+                if !target.is_finite() || target <= 0. {
+                    return;
+                }
+                new_scale = target.clamp(0.05, 4.);
+                let offset = pointer.current_location() - view.loc.to_f64();
+                (pointer.current_location() - offset.upscale(scale / new_scale)).to_i32_round()
             }
             Action::Zoom(step) => {
                 new_scale = if step == 0 {

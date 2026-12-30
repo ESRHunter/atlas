@@ -8,6 +8,10 @@ use smithay::{
 };
 use std::time::Duration;
 
+fn client_density(zoom: f64) -> f64 {
+    (zoom.clamp(1.0, 2.0) * 4.0).ceil() / 4.0
+}
+
 impl Atlas {
     pub fn prepare_frame(&mut self) {
         self.space.refresh();
@@ -17,6 +21,27 @@ impl Atlas {
             self.reflow();
         }
         self.update_protocols();
+        // Keep native detail when zoomed out. Quantize zoom-in requests so
+        // continuous gestures do not cause a buffer allocation on every tick.
+        let scale = self
+            .space
+            .outputs()
+            .next()
+            .map_or(1., |o| o.current_scale().fractional_scale());
+        let density = client_density(scale);
+        for window in self.space.elements().filter(|w| w.toplevel().is_some()) {
+            window.with_surfaces(|surface, states| {
+                smithay::wayland::compositor::send_surface_state(
+                    surface,
+                    states,
+                    density.ceil() as i32,
+                    smithay::utils::Transform::Normal,
+                );
+                smithay::wayland::fractional_scale::with_fractional_scale(states, |f| {
+                    f.set_preferred_scale(density)
+                });
+            });
+        }
         self.children
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
     }
@@ -33,6 +58,17 @@ impl Atlas {
                 );
             }
             return;
+        }
+        if let smithay::input::pointer::CursorImageStatus::Surface(surface) = &self.cursor_image {
+            if output == self.active_output() {
+                smithay::desktop::utils::send_frames_surface_tree(
+                    surface,
+                    output,
+                    self.start_time.elapsed(),
+                    Some(Duration::ZERO),
+                    |_, _| Some(output.clone()),
+                );
+            }
         }
         for window in self.space.elements() {
             let outputs = self.space.outputs_for_element(window);
@@ -99,4 +135,15 @@ pub fn focus_border(state: &Atlas, output: &Output) -> Vec<SolidColorRenderEleme
         SolidColorRenderElement::from_buffer(&buffer, (x, y), 1., 1., Kind::Unspecified)
     })
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::client_density;
+    #[test]
+    fn density_tracks_zoom_without_undersampling_or_unbounded_buffers() {
+        for (zoom, density) in [(0.05, 1.), (1., 1.), (1.15, 1.25), (1.5, 1.5), (4., 2.)] {
+            assert_eq!(client_density(zoom), density);
+        }
+    }
 }

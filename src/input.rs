@@ -1,8 +1,8 @@
 use smithay::{
     backend::input::{
-        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent,
-        KeyState, KeyboardKeyEvent, Keycode, PointerAxisEvent, PointerButtonEvent,
-        PointerMotionEvent,
+        AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent,
+        GesturePinchUpdateEvent, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, Keycode,
+        PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
         keyboard::FilterResult,
@@ -39,6 +39,7 @@ impl Atlas {
     }
 
     pub fn cancel_camera(&mut self) {
+        self.places.pinch_start = None;
         // Winit filters synthetic key-up events when the host changes keyboard focus.
         self.places.pan_remainder = None;
         self.places.absolute_sample = None;
@@ -444,6 +445,8 @@ impl Atlas {
                 }
 
                 if ButtonState::Pressed == button_state && !pointer.is_grabbed() {
+                    // A popup or window can move under a stationary pointer.
+                    self.refresh_pointer();
                     use smithay::wayland::shell::wlr_layer::Layer;
                     if let Some((surface, _)) =
                         self.layer_at(pointer.current_location(), [Layer::Overlay, Layer::Top])
@@ -498,6 +501,24 @@ impl Atlas {
                 );
                 pointer.frame(self);
             }
+            InputEvent::GesturePinchBegin { event } => {
+                self.places.pinch_start = (event.fingers() == 2
+                    && !self.locked()
+                    && self.layout() == crate::tiling::Layout::Floating
+                    && !self.seat.get_keyboard().unwrap().is_grabbed()
+                    && !self.seat.get_pointer().unwrap().is_grabbed()
+                    && self.fullscreen_on(self.active_output()).is_none())
+                .then(|| self.active_output().current_scale().fractional_scale());
+            }
+            InputEvent::GesturePinchUpdate { event } => {
+                if let Some(start) = self.places.pinch_start {
+                    self.navigate(
+                        crate::places::Action::ZoomTo(start * event.scale()),
+                        event.time_msec(),
+                    );
+                }
+            }
+            InputEvent::GesturePinchEnd { .. } => self.places.pinch_start = None,
             InputEvent::PointerAxis { event, .. } => {
                 let source = event.source();
 
@@ -573,9 +594,25 @@ impl Atlas {
                         }
                         return;
                     }
-                } else if vertical_amount != 0. && modified {
-                    let step = if vertical_amount < 0. { 1 } else { -1 };
-                    self.navigate(crate::places::Action::Zoom(step), event.time_msec());
+                } else if modified && !self.locked() && !keyboard.is_grabbed() {
+                    let steps = vertical_amount_discrete
+                        .map(|v| -v / 120.)
+                        .unwrap_or_else(|| {
+                            if source == AxisSource::Wheel {
+                                -vertical_amount.signum()
+                            } else {
+                                -vertical_amount / 50.
+                            }
+                        });
+                    if vertical_amount != 0. {
+                        let scale = self.active_output().current_scale().fractional_scale();
+                        self.navigate(
+                            crate::places::Action::ZoomTo(
+                                scale * self.config.zoom_step.powf(steps),
+                            ),
+                            event.time_msec(),
+                        );
+                    }
                     return;
                 }
                 self.places.column_scroll = 0.;
@@ -660,6 +697,7 @@ mod tests {
         out.set_preferred(mode);
         let _global = out.create_global::<Atlas>(&state.display_handle);
         state.space.map_output(&out, (0, 0));
+        state.config.desktop_mode = crate::tiling::Layout::Floating;
         state.config.camera_speed = 1.;
         for n in 1..=2 {
             let mut args = state.config.commands["terminal"].clone();
@@ -771,6 +809,28 @@ mod tests {
         for (w, rect) in windows.iter().zip(&saved) {
             assert_eq!(state.geometry(w), *rect);
         }
+        let keyboard = state.seat.get_keyboard().unwrap();
+        let layout = || keyboard.modifier_state().serialized.layout_effective;
+        let before = layout();
+        state.keyboard_event(66u32.into(), KeyState::Pressed, 9);
+        state.keyboard_event(66u32.into(), KeyState::Released, 10);
+        assert_eq!(layout(), before);
+        super_key(&mut state, KeyState::Pressed);
+        state.keyboard_event(65u32.into(), KeyState::Pressed, 11);
+        state.keyboard_event(65u32.into(), KeyState::Released, 12);
+        super_key(&mut state, KeyState::Released);
+        assert_ne!(layout(), before);
+
+        let anchor = pointer.current_location();
+        let hit = state.surface_under(anchor).unwrap().0;
+        state.navigate(crate::places::Action::ZoomTo(1.75), 13);
+        assert_eq!(out.current_scale().fractional_scale(), 1.75);
+        let after = pointer.current_location();
+        assert!((after.x - anchor.x).abs() <= 0.51 && (after.y - anchor.y).abs() <= 0.51);
+        assert_eq!(pointer.current_focus(), Some(hit));
+        state.prepare_frame();
+        state.navigate(crate::places::Action::ZoomTo(1.), 14);
+        state.prepare_frame();
         for child in &mut state.children {
             let _ = child.kill();
             let _ = child.wait();

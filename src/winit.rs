@@ -170,12 +170,7 @@ pub fn init_winit(
                         let (renderer, mut framebuffer) = backend.bind().unwrap();
                         let mut border = state.overlay(renderer, &output);
                         if matches!(capture, Capture::Locked | Capture::Warp { .. }) {
-                            border.splice(
-                                0..0,
-                                crate::native::cursor(state, &output)
-                                    .into_iter()
-                                    .map(crate::panel::Overlay::Solid),
-                            );
+                            border.splice(0..0, crate::native::cursor(state, &output, renderer));
                         }
                         let clear = if state.locked() || state.fullscreen_on(&output).is_some() {
                             [0., 0., 0., 1.]
