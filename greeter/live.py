@@ -40,12 +40,17 @@ class Login:
         self.entry.connect("activate", lambda *_: self.submit())
         self.entry.connect("populate-popup", lambda _, menu: menu.hide())
         self.entry.set_no_show_all(True)
+        self.secret = False
+        self.entry.connect("icon-release", self.toggle_visibility)
+        self.entry.connect("focus-out-event", self.conceal)
+        self.ui.window.connect("notify::is-active", self.window_focus)
         box = Gtk.Box(spacing=4)
         box.set_halign(Gtk.Align.CENTER)
-        box.set_name("enter")
+        box.set_name("login-row")
         box.set_margin_top(12)
         box.add(self.entry)
         self.go = Gtk.Button(label="Войти  →")
+        self.go.set_name("login-go")
         self.go.connect("clicked", lambda *_: self.submit())
         box.add(self.go)
         center.add(box)
@@ -56,13 +61,39 @@ class Login:
         center.add(self.status)
         self.reset()
 
+    def visibility(self, reveal):
+        self.entry.set_visibility(reveal)
+        pos = Gtk.EntryIconPosition.SECONDARY
+        icon = "view-conceal-symbolic" if reveal else "view-reveal-symbolic"
+        self.entry.set_icon_from_icon_name(pos, icon if self.secret else None)
+        if self.secret:
+            self.entry.set_icon_tooltip_text(pos, "Скрыть пароль" if reveal else "Показать пароль")
+
+    def toggle_visibility(self, entry, position, event):
+        if self.secret and position == Gtk.EntryIconPosition.SECONDARY:
+            self.visibility(not entry.get_visibility())
+            entry.grab_focus_without_selecting()
+
+    def conceal(self, *_):
+        if self.secret and self.entry.get_visibility():
+            self.visibility(False)
+        return False
+
+    def window_focus(self, window, *_):
+        if not window.is_active():
+            self.conceal()
+
+    def clear_entry(self):
+        self.entry.set_text("")
+        self.secret = False
+        self.visibility(False)
+        self.entry.hide()
+
     def reset(self, message=""):
         self.answers = None
         for widget in self.controls:
             widget.set_sensitive(True)
-        self.entry.set_text("")
-        self.entry.set_visibility(False)
-        self.entry.hide()
+        self.clear_entry()
         self.go.set_sensitive(True)
         self.go.set_label("Войти  →")
         self.status.set_text(message)
@@ -73,7 +104,8 @@ class Login:
 
     def ask(self, text, secret):
         self.entry.set_text("")
-        self.entry.set_visibility(not secret)
+        self.secret = secret
+        self.visibility(not secret)
         self.entry.set_input_purpose(Gtk.InputPurpose.PASSWORD if secret else Gtk.InputPurpose.FREE_FORM)
         self.entry.set_placeholder_text("Пароль" if secret else "Ответ")
         self.status.set_text(text.strip())
@@ -87,8 +119,7 @@ class Login:
         if not self.go.get_sensitive():
             return
         value = self.entry.get_text()
-        self.entry.set_text("")
-        self.entry.hide()
+        self.clear_entry()
         self.go.set_sensitive(False)
         self.status.set_text("Проверка…")
         if self.answers is not None:
@@ -106,8 +137,7 @@ class Login:
 
     def cancel(self):
         if self.answers is not None and self.entry.get_visible():
-            self.entry.set_text("")
-            self.entry.hide()
+            self.clear_entry()
             self.go.set_sensitive(False)
             self.answers.put(None)
         elif self.answers is None:

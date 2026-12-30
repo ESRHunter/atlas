@@ -20,8 +20,17 @@ if LIVE:
     WAVES = Path("/usr/local/share/atlas/wallpapers/atlas-waves.png")
 
 CSS = """
-#enter entry { background: transparent; border: none; box-shadow: none; color: white; }
-#enter entry placeholder { color: #ccc; }
+#login-row { background: transparent; border: none; box-shadow: none; }
+#login-row entry {
+    background: rgba(12,12,12,.54); border: 1px solid rgba(255,255,255,.36);
+    border-radius: 12px; box-shadow: none; color: white; padding: 6px 12px;
+}
+#login-row entry:focus { border-color: rgba(255,255,255,.8); }
+#login-row entry image { background: transparent; color: #eee; padding: 3px; }
+#login-row entry placeholder { color: #ccc; }
+#login-go, #login-go label { color: #191919; }
+#login-go { background: #e0e0e0; border-radius: 12px; }
+#login-go:hover { background: white; }
 
 * { color: #f0f0f0; font-family: Sans; font-size: 15px; }
 window { background-color: #202020; }

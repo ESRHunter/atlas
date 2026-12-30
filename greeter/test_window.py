@@ -31,6 +31,11 @@ def main():
 
         threading.Thread(target=mock, daemon=True).start()
         preview.live.users = lambda: ["test"]
+        preview.WAVES = Path(__file__).resolve().parents[1] / "wallpapers/atlas-waves.png"
+        from gi.repository import Gdk
+        css = Gtk.CssProvider()
+        css.load_from_data(preview.CSS.replace("WAVES", preview.WAVES.as_uri()).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         ui = preview.Preview(snapshot=True)
         ui.auth.go.clicked()
 
@@ -39,12 +44,32 @@ def main():
                 return True
             assert not ui.auth.entry.get_visibility()
             ui.auth.entry.set_text("demo")
+            entry = ui.auth.entry
+            pos = Gtk.EntryIconPosition.SECONDARY
+            assert entry.get_icon_name(pos) == "view-reveal-symbolic"
+            entry.emit("icon-release", pos, None)
+            assert entry.get_visibility()
+            ui.auth.conceal()
+            assert not entry.get_visibility()
+            entry.emit("icon-release", pos, None)
+            assert entry.get_visibility()
+            entry.emit("icon-release", pos, None)
+            assert not entry.get_visibility()
+            if os.environ.get("ATLAS_TEST_SNAPSHOT"):
+                GLib.timeout_add(350, snapshot)
+            else:
+                entry.activate()
+            return False
+
+        def snapshot():
+            ui.window.get_pixbuf().savev("target/greeter-login.png", "png", [], [])
             ui.auth.entry.activate()
             return False
 
         GLib.timeout_add(50, answer)
         GLib.timeout_add_seconds(5, Gtk.main_quit)
         Gtk.main()
+        assert not ui.auth.entry.get_visibility() and not ui.auth.entry.get_text()
         assert len(requests) == 3, "Incomplete dialogue"
         assert requests[1]["response"] == "demo"
         assert requests[-1]["cmd"] == ["/usr/local/bin/start-atlas"]

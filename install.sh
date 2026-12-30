@@ -142,5 +142,10 @@ if [[ $greeter == yes ]]; then
     run sudo ./greeter/install.sh
 fi
 if [[ $mode != --dry-run ]]; then
+    personal="${XDG_CONFIG_HOME:-$HOME/.config}/atlas/atlas.toml"
+    if [[ -f $personal ]] && ! grep -Eq '^[[:space:]]*include[[:space:]]*=' "$personal"; then
+        echo "Сохранён прежний $personal без include. Новые файлы оформления и оболочки не подключены." >&2
+        echo 'Как перейти на комплектные настройки, см. «Обновление старого профиля» в README.md.' >&2
+    fi
     echo 'Выберите Atlas при входе или запустите start-atlas из TTY. Проверка звука: wpctl status'
 fi
